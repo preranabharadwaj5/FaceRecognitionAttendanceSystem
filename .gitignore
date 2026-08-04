@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+
+# Virtual Environment
+venv/
+
+# Database
+database/attendance.db
+
+# Dataset
+dataset/
+
+# Trained Models
+models/
+
+# VS Code
+.vscode/
+
+# Environment Variables
+.env

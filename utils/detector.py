@@ -19,4 +19,4 @@ def detect_faces(frame):
         minSize=(80, 80)
     )
 
-    return gray, faces
+    return faces

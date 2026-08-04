@@ -4,101 +4,78 @@ import csv
 import io
 from datetime import datetime
 
-
-# -------------------------------------------------
-# Flask Application
-# -------------------------------------------------
-
 app = Flask(__name__)
-
-
-# -------------------------------------------------
-# Database Path
-# -------------------------------------------------
 
 DB_PATH = "database/attendance.db"
 
 
-# -------------------------------------------------
-# Database Connection
-# -------------------------------------------------
-
-def get_db_connection():
-
+def get_connection():
     conn = sqlite3.connect(DB_PATH)
-
-    # Allows accessing columns using names
-    # Example: record["name"]
     conn.row_factory = sqlite3.Row
-
     return conn
 
 
-# -------------------------------------------------
-# Home / Dashboard
-# -------------------------------------------------
-
 @app.route("/")
-def home():
+def dashboard():
+    conn = get_connection()
+    cursor = conn.cursor()
 
-    conn = get_db_connection()
-
-    # Get all registered students
-    students = conn.execute(
-        """
-        SELECT *
-        FROM students
-        ORDER BY id DESC
-        """
-    ).fetchall()
-
-    # Get today's date
     today = datetime.now().strftime("%Y-%m-%d")
 
-    # Get today's attendance
-    attendance = conn.execute(
-        """
-        SELECT *
-        FROM attendance
-        WHERE date = ?
-        ORDER BY time DESC
-        """,
+    cursor.execute("SELECT COUNT(*) FROM students")
+    total_students = cursor.fetchone()[0]
+
+    cursor.execute(
+        "SELECT COUNT(*) FROM attendance WHERE date=?",
         (today,)
-    ).fetchall()
-
-    conn.close()
-
-    # Dashboard statistics
-    total_students = len(students)
-    present_today = len(attendance)
-
-    return render_template(
-        "index.html",
-        students=students,
-        attendance=attendance,
-        total_students=total_students,
-        present_today=present_today,
-        today=today
     )
+    present_today = cursor.fetchone()[0]
 
-
-# -------------------------------------------------
-# Attendance History
-# -------------------------------------------------
-
-@app.route("/history")
-def attendance_history():
-
-    conn = get_db_connection()
-
-    # Get all attendance records
-    records = conn.execute(
+    cursor.execute(
         """
         SELECT roll_no, name, date, time
         FROM attendance
-        ORDER BY date DESC, time DESC
+        WHERE date=?
+        ORDER BY time DESC
+        """,
+        (today,)
+    )
+    attendance = cursor.fetchall()
+
+    cursor.execute(
         """
-    ).fetchall()
+        SELECT roll_no, name, department, semester
+        FROM students
+        ORDER BY roll_no
+        """
+    )
+    students = cursor.fetchall()
+
+    conn.close()
+
+    return render_template(
+        "index.html",
+        today=today,
+        total_students=total_students,
+        present_today=present_today,
+        attendance=attendance,
+        students=students
+    )
+
+
+@app.route("/history")
+def history():
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT roll_no, name, date, time
+        FROM attendance
+        ORDER BY date DESC, time DESC
+    """)
+
+    records = cursor.fetchall()
 
     conn.close()
 
@@ -108,32 +85,26 @@ def attendance_history():
     )
 
 
-# -------------------------------------------------
-# Export Attendance to CSV
-# -------------------------------------------------
-
 @app.route("/export")
-def export_attendance():
+def export():
 
-    conn = get_db_connection()
+    conn = get_connection()
+    cursor = conn.cursor()
 
-    # Get all attendance records
-    records = conn.execute(
-        """
+    cursor.execute("""
         SELECT roll_no, name, date, time
         FROM attendance
         ORDER BY date DESC, time DESC
-        """
-    ).fetchall()
+    """)
+
+    rows = cursor.fetchall()
 
     conn.close()
 
-    # Create CSV file in memory
     output = io.StringIO()
 
     writer = csv.writer(output)
 
-    # CSV column headings
     writer.writerow([
         "Roll Number",
         "Name",
@@ -141,23 +112,18 @@ def export_attendance():
         "Time"
     ])
 
-    # Write attendance records
-    for record in records:
-
+    for row in rows:
         writer.writerow([
-            record["roll_no"],
-            record["name"],
-            record["date"],
-            record["time"]
+            row["roll_no"],
+            row["name"],
+            row["date"],
+            row["time"]
         ])
 
-    csv_data = output.getvalue()
+    output.seek(0)
 
-    output.close()
-
-    # Return CSV file for download
     return Response(
-        csv_data,
+        output,
         mimetype="text/csv",
         headers={
             "Content-Disposition":
@@ -166,10 +132,5 @@ def export_attendance():
     )
 
 
-# -------------------------------------------------
-# Run Flask Application
-# -------------------------------------------------
-
 if __name__ == "__main__":
-
     app.run(debug=True)

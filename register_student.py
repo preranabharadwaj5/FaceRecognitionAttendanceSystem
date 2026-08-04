@@ -34,6 +34,11 @@ while count < 50:
 
     faces = detect_faces(frame)
 
+    print("Type:", type(faces))
+    print("Value:", faces)
+    
+    break
+
     for (x, y, w, h) in faces:
 
         face = frame[y:y+h, x:x+w]
